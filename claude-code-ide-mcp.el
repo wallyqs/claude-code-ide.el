@@ -573,16 +573,24 @@ Optional SESSION contains the MCP session context."
         (let ((session (claude-code-ide-mcp--find-session-by-websocket ws)))
           (if session
               (progn
-                (let* ((text (websocket-frame-text frame))
-                       (message (condition-case err
-                                    (json-read-from-string text)
-                                  (error
-                                   (claude-code-ide-debug "JSON parse error: %s" err)
-                                   (claude-code-ide-debug "Raw text: %s" text)
-                                   (claude-code-ide-debug "Failed to parse JSON: %s" err)
-                                   nil))))
-                  (claude-code-ide-debug "Received: %s" text)
-                  (claude-code-ide-debug "MCP received: %s" text)
+                (let* ((text (condition-case text-err
+                                 (websocket-frame-text frame)
+                               (error
+                                (claude-code-ide-debug "Error extracting frame text: %s" text-err)
+                                (claude-code-ide-debug "Frame structure: %S" frame)
+                                ;; Return nil to skip this message
+                                nil)))
+                       (message (when text
+                                  (condition-case err
+                                      (json-read-from-string text)
+                                    (error
+                                     (claude-code-ide-debug "JSON parse error: %s" err)
+                                     (claude-code-ide-debug "Raw text: %s" text)
+                                     (claude-code-ide-debug "Failed to parse JSON: %s" err)
+                                     nil)))))
+                  (when text
+                    (claude-code-ide-debug "Received: %s" text)
+                    (claude-code-ide-debug "MCP received: %s" text))
                   (when message
                     (claude-code-ide-mcp--handle-message message session))))
             (claude-code-ide-debug "Warning: Could not find session for WebSocket message"))))
